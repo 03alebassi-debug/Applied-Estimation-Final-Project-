@@ -59,8 +59,15 @@ def main():
 
     for step in range(T_steps):
 
-        robot.step(v, omega)
-        u = np.array([v, omega])
+        e_l, e_r = robot.step(v, omega)
+
+        # Motion input from the noisy wheel encoders, with the same arithmetic as
+        # EKF_SLAM.odometry. (Previously u = [v, omega]: the noise-free command.)
+        w_l = 2 * np.pi * e_l / (TICKS_PER_REV * DT)
+        w_r = 2 * np.pi * e_r / (TICKS_PER_REV * DT)
+        v_odom = (w_r * WHEEL_RADIUS + w_l * WHEEL_RADIUS) / 2.0
+        w_odom = (w_r * WHEEL_RADIUS - w_l * WHEEL_RADIUS) / WHEEL_BASE
+        u = np.array([v_odom, w_odom])
         
         current_state = robot.ground_truth[-1]
         measurements = sensor.measure(current_state, landmarks)
