@@ -1,0 +1,13 @@
+# Generated output: never commit, always regenerate from the scripts.
+*.pkl
+*.npz
+*.png
+*.pdf
+results/
+
+# The report is a deliberate deliverable, not generated output: keep it trackable.
+!Report.pdf
+
+# Python bytecode
+__pycache__/
+*.pyc
