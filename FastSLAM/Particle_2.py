@@ -14,22 +14,17 @@ class Particle:
         else:
             self.pose = np.array(initial_pose, dtype=float)
         self.landmarks = []
-        self.weight = 1 
+        self.weight = 1
         self.n_landmarks = 0
+        self.next_landmark_id = 0
 
     def predict_pose(self, u, dt):
         v, w = u 
         theta = self.pose[2]
 
-        if abs(w) < 1e-6: 
-            dx = v * dt * np.cos(theta)
-            dy = v * dt * np.sin(theta)
-            dtheta = 0
-        else:
-            v_w = v / w
-            dx = v_w * (np.sin(theta + w*dt) - np.sin(theta))
-            dy = v_w * (np.cos(theta) - np.cos(theta + w*dt))
-            dtheta = w * dt
+        dx = v * dt * np.cos(theta)
+        dy = v * dt * np.sin(theta)
+        dtheta = w * dt
 
         x_hat = self.pose + np.array([dx, dy, dtheta])
         x_hat[2] = self.wrap(x_hat[2])
@@ -114,6 +109,7 @@ class Particle:
         
         nu = z - z_bar
         nu[1] = self.wrap(nu[1])
+        nu = nu - H_x @ (mu_current - x_hat)
         
         mu_new = mu_current + Sigma_new @ H_x_Q @ nu
         
@@ -171,15 +167,21 @@ class Particle:
 
         landmark.counter += 1
 
-    def importance_weight(self, z, landmark, Q, R):
-        z_hat = self.predict_measurement(landmark, self.pose)
-        H_x = self.measurement_jacobian_pose(landmark, self.pose)
-        H_m = self.measurement_jacobian_landmark(landmark, self.pose)
+    def innovation(self, z, landmark, Q, R, robot_pose=None):
+        if robot_pose is None:
+            robot_pose = self.pose
+        z_hat = self.predict_measurement(landmark, robot_pose)
+        H_x = self.measurement_jacobian_pose(landmark, robot_pose)
+        H_m = self.measurement_jacobian_landmark(landmark, robot_pose)
 
         L = H_x @ R @ H_x.T + H_m @ landmark.covariance @ H_m.T + Q
 
         nu = z - z_hat
         nu[1] = self.wrap(nu[1])
+        return nu, L
+
+    def importance_weight(self, z, landmark, Q, R, robot_pose=None):
+        nu, L = self.innovation(z, landmark, Q, R, robot_pose)
 
         det = np.linalg.det(2 * np.pi * L)
         L_inv = np.linalg.inv(L)

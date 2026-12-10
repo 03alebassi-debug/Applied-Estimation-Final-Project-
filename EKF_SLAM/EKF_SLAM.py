@@ -3,7 +3,8 @@ from scipy.linalg import block_diag
 import matplotlib.pyplot as plt
 
 class EKF_SLAM:
-    def __init__(self, dt, E, R, B, R_motion_noise, Q_measurement_noise, alpha, add_landmark_threshold):
+    def __init__(self, dt, E, R, B, R_motion_noise, Q_measurement_noise, add_landmark_threshold,
+                 alpha=13.82):
         self.mu = np.zeros(3)
         self.Sigma = np.zeros((3,3))
 

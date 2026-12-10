@@ -149,8 +149,7 @@ def main():
     ekf = EKF_SLAM(
         dt=DT, E=TICKS_PER_REV, R=WHEEL_RADIUS, B=WHEEL_BASE,
         R_motion_noise=R_motion, Q_measurement_noise=Q_meas,
-        alpha=5.0, 
-        add_landmark_threshold=2.0
+        add_landmark_threshold=2.0      
     )
     ekf.mu[:3] = [0, 0, 0.0] 
 
@@ -163,7 +162,6 @@ def main():
 
     plt.ion() 
 
-    #v, omega = 1.0, 0.05
     
     for t in range(T_steps):
         current_time = t * DT

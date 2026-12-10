@@ -14,21 +14,17 @@ class Particle:
         else:
             self.pose = np.array(initial_pose, dtype=float)
         self.landmarks = []
-        self.weight = 1 
+        self.weight = 1
         self.n_landmarks = 0
+        self.next_landmark_id = 0
 
     def predict_pose(self, u, dt):
         v, w = u 
         theta = self.pose[2]
 
-        if abs(w) < 1e-6: 
-            dx = v * dt * np.cos(theta)
-            dy = v * dt * np.sin(theta)
-            dtheta = 0
-        else:
-            dx = -v/w * np.sin(theta) + v/w * np.sin(theta + w*dt)
-            dy = v/w * np.cos(theta) - v/w * np.cos(theta + w*dt)
-            dtheta = w*dt
+        dx = v * dt * np.cos(theta)
+        dy = v * dt * np.sin(theta)
+        dtheta = w * dt
 
         x_hat = self.pose + np.array([dx, dy, dtheta])
         x_hat[2] = self.wrap(x_hat[2])

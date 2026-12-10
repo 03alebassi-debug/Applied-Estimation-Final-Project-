@@ -3,7 +3,7 @@ from FastSLAM.Particle_1 import Particle, Landmark
 
 class FastSLAM:
 
-    def __init__(self, initial_pose, n_particles, R, Q, sensor_range, p0=0.01): 
+    def __init__(self, initial_pose, n_particles, R, Q, sensor_range, p0=0.01, f_resampling=1):
         self.initial_pose = initial_pose
         self.M = n_particles
         self.R = R
@@ -11,12 +11,23 @@ class FastSLAM:
         self.sensor_range = sensor_range
         self.p0 = p0
         self.particles =[Particle(self.initial_pose) for _ in range(n_particles)]
-        self.next_landmark_id = 0
+
+        self.f_resampling = f_resampling
+        self.step_count = 0
+
+        self.weights = np.full(n_particles, 1.0 / n_particles)
+        self.resampled = True                  
+        self.best_particle = self.particles[0]   
 
 
     def update(self, z, u, dt):
         Y = []
         weights = []
+
+        if self.resampled:
+            prior_weights = np.full(self.M, 1.0 / self.M)
+        else:
+            prior_weights = self.weights
 
         for p in range(self.M):
             particle = self.particles[p]
@@ -69,9 +80,9 @@ class FastSLAM:
                     particle.pose = x + noise
                     particle.pose[2] = particle.wrap(particle.pose[2])
 
-                    particle.initialize_landmark(z_best, self.Q, self.next_landmark_id)
-                    observed_landmarks.append(self.next_landmark_id)
-                    self.next_landmark_id += 1
+                    particle.initialize_landmark(z_best, self.Q, particle.next_landmark_id)
+                    observed_landmarks.append(particle.next_landmark_id)
+                    particle.next_landmark_id += 1
                     particle.weight = self.p0
 
                 else:
@@ -99,9 +110,9 @@ class FastSLAM:
 
                     if c_hat == len(particle.landmarks):
 
-                        particle.initialize_landmark(z_i, self.Q, self.next_landmark_id)
-                        observed_landmarks.append(self.next_landmark_id)
-                        self.next_landmark_id += 1
+                        particle.initialize_landmark(z_i, self.Q, particle.next_landmark_id)
+                        observed_landmarks.append(particle.next_landmark_id)
+                        particle.next_landmark_id += 1
 
                         particle.weight *= self.p0
 
@@ -115,13 +126,21 @@ class FastSLAM:
 
             particle.update_landmark_counters(observed_landmarks, self.sensor_range) 
             Y.append(particle)
-            weights.append(particle.weight)
+            weights.append(prior_weights[p] * particle.weight)
 
         weights = np.array(weights)
         if weights.sum() > 0:
             weights = weights / weights.sum()
         else:
             weights = np.ones(self.M) / self.M
+
+        self.weights = weights.copy()
+        self.best_particle = Y[int(np.argmax(weights))]
+
+        self.step_count += 1
+        if self.step_count % self.f_resampling != 0:
+            self.resampled = False
+            return
 
         new_particles = []
         indices = np.random.choice(self.M, size=self.M, p=weights, replace=True)
@@ -132,12 +151,14 @@ class FastSLAM:
             new_particles.append(new_particle)
 
         self.particles = new_particles
+        self.resampled = True
 
     def copy_particle(self, particle):
 
         new_particle = Particle(particle.pose.copy())
         new_particle.weight = particle.weight
         new_particle.n_landmarks = particle.n_landmarks
+        new_particle.next_landmark_id = particle.next_landmark_id
 
         for landmark in particle.landmarks:
 
@@ -164,31 +185,7 @@ class FastSLAM:
         
         pose = np.array([x_est, y_est, theta_est])
 
-        landmark_dict = {}
-        
-        for particle in self.particles:
-            for lm in particle.landmarks:
-                if lm.landmark_id not in landmark_dict:
-                    landmark_dict[lm.landmark_id] = []
-                landmark_dict[lm.landmark_id].append((lm.mu, lm.covariance, lm.counter))
-        
-        landmarks_list = []
-        for lm_id, observations in landmark_dict.items():
-            n_obs = len(observations)
-            
-            if n_obs > 0:
-                mu_avg = sum(obs[0] for obs in observations) / n_obs
-                cov_avg = sum(obs[1] for obs in observations) / n_obs
-                counter_avg = int(sum(obs[2] for obs in observations) / n_obs)
-                
-                landmarks_list.append({
-                    'id': lm_id,
-                    'mu': mu_avg,
-                    'covariance': cov_avg,
-                    'counter': counter_avg
-                })
-    
-        landmarks_list.sort(key=lambda x: x['id'])
-        landmarks = np.array([lm['mu'] for lm in landmarks_list]) if landmarks_list else np.array([])
-    
+        best = self.best_particle
+        landmarks = np.array([lm.mu for lm in best.landmarks]) if best.landmarks else np.array([])
+
         return pose, landmarks
